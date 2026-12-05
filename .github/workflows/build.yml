@@ -20,8 +20,8 @@ jobs:
 
       - name: Собрать приложение (без подписи)
         run: |
-          xcodebuild -project MyiOSApp.xcodeproj \
-            -scheme MyiOSApp \
+          xcodebuild -project AniWave.xcodeproj \
+            -scheme AniWave \
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
@@ -30,11 +30,11 @@ jobs:
       - name: Упаковать в .ipa
         run: |
           mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/MyiOSApp.app Payload/
-          zip -r MyiOSApp.ipa Payload
+          cp -r build/Build/Products/Release-iphoneos/AniWave.app Payload/
+          zip -r AniWave.ipa Payload
 
       - name: Загрузить готовый .ipa
         uses: actions/upload-artifact@v4
         with:
-          name: MyiOSApp-IPA
-          path: MyiOSApp.ipa
+          name: AniWave-IPA
+          path: AniWave.ipa
