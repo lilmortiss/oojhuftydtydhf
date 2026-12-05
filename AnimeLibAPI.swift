@@ -16,6 +16,9 @@ final class AnimeLibAPI {
         request.setValue("5", forHTTPHeaderField: "Site-Id")
         request.setValue("https://v5.animelib.org/", forHTTPHeaderField: "Referer")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let token = await AuthManager.shared.token {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
         request.setValue("Mozilla/5.0 AniWave-iOS/0.1", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {

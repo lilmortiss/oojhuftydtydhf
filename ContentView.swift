@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-private enum AppTab: Hashable { case library, search, watch, folders }
+private enum AppTab: Hashable { case library, search, watch, folders, account }
 
 struct ContentView: View {
     @EnvironmentObject private var store: LibraryStore
@@ -13,6 +13,7 @@ struct ContentView: View {
             SearchView().tabItem { Label("Поиск", systemImage: "magnifyingglass") }.tag(AppTab.search)
             AnimeLibBrowserView().tabItem { Label("Смотреть", systemImage: "play.rectangle") }.tag(AppTab.watch)
             FoldersView().tabItem { Label("Папки", systemImage: "folder") }.tag(AppTab.folders)
+            AnimeLibAccountView().tabItem { Label("Аккаунт", systemImage: "person.crop.circle") }.tag(AppTab.account)
         }
         .tint(Color(red: 0.72, green: 0.48, blue: 1.0))
     }
@@ -119,6 +120,108 @@ private struct AnimeLibWebView: UIViewRepresentable {
             parent.canGoForward = view.canGoForward
         }
     }
+}
+
+
+
+// Авторизация выполняется на официальном сайте AnimeLib. Пароль приложение не читает.
+private struct AnimeLibAccountView: View {
+    @StateObject private var auth = AuthManager.shared
+    @State private var webView: WKWebView?
+    @State private var statusText = "Войди в аккаунт AnimeLib в окне ниже, затем нажми «Подключить аккаунт»."
+    @State private var isSaving = false
+
+    private let tokenExtractionScript = """
+    (() => {
+      const jwt = /(?:^|\\s|\\")((?:eyJ)[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)(?:$|\\s|\\")/;
+      const candidates = [];
+      const scan = (value, key, depth) => {
+        if (depth > 4 || value == null) return;
+        if (typeof value === 'string') {
+          const match = value.match(jwt);
+          if (match) candidates.push({key: String(key || ''), token: match[1]});
+          try { if (value.startsWith('{') || value.startsWith('[')) scan(JSON.parse(value), key, depth + 1); } catch (_) {}
+        } else if (typeof value === 'object') {
+          Object.keys(value).forEach(k => scan(value[k], k, depth + 1));
+        }
+      };
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        scan(localStorage.getItem(key), key, 0);
+      }
+      candidates.sort((a,b) => (/auth|token|access/i.test(b.key) ? 1 : 0) - (/auth|token|access/i.test(a.key) ? 1 : 0));
+      return candidates.length ? candidates[0].token : null;
+    })();
+    """
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                HStack(spacing: 10) {
+                    Image(systemName: auth.isConnected ? "checkmark.shield.fill" : "person.crop.circle")
+                        .font(.title2).foregroundStyle(auth.isConnected ? .green : .purple)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(auth.isConnected ? "AnimeLib подключён" : "Подключение AnimeLib").font(.headline)
+                        Text(auth.isConnected ? "Токен хранится в Keychain iOS" : "Войди через официальный сайт ниже").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if auth.isConnected { Button("Выйти", role: .destructive) { auth.disconnect(); statusText = "Аккаунт отключён на этом устройстве." } }
+                }
+                .padding(12)
+                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+
+                Text(statusText).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+
+                AnimeLibLoginWebView(webView: $webView)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+
+                Button {
+                    guard let webView else { statusText = "Сайт ещё загружается."; return }
+                    isSaving = true
+                    webView.evaluateJavaScript(tokenExtractionScript) { result, error in
+                        DispatchQueue.main.async {
+                            isSaving = false
+                            if let error { statusText = "Не удалось проверить вход: \(error.localizedDescription)"; return }
+                            guard let token = result as? String, !token.isEmpty else {
+                                statusText = "Токен не найден. Проверь, что ты вошёл в AnimeLib, и попробуй ещё раз."
+                                return
+                            }
+                            do {
+                                try auth.saveToken(token)
+                                statusText = "Аккаунт AnimeLib подключён. Токен сохранён только на этом iPhone."
+                            } catch { statusText = error.localizedDescription }
+                        }
+                    }
+                } label: {
+                    HStack { if isSaving { ProgressView().tint(.white) }; Text("Подключить аккаунт") }
+                        .frame(maxWidth: .infinity).padding(.vertical, 13)
+                }
+                .buttonStyle(.borderedProminent).tint(.purple).disabled(isSaving)
+            }
+            .padding(12)
+            .background(Color.black.ignoresSafeArea())
+            .navigationTitle("Аккаунт AnimeLib")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+private struct AnimeLibLoginWebView: UIViewRepresentable {
+    @Binding var webView: WKWebView?
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.allowsInlineMediaPlayback = true
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        view.isOpaque = false
+        view.backgroundColor = .black
+        view.scrollView.backgroundColor = .black
+        view.load(URLRequest(url: URL(string: "https://v5.animelib.org/")!))
+        webView = view
+        return view
+    }
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
 
 private struct EmptyStateView: View {
