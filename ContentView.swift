@@ -1,6 +1,7 @@
 import SwiftUI
+import WebKit
 
-private enum AppTab: Hashable { case library, search, folders }
+private enum AppTab: Hashable { case library, search, watch, folders }
 
 struct ContentView: View {
     @EnvironmentObject private var store: LibraryStore
@@ -10,9 +11,113 @@ struct ContentView: View {
         TabView(selection: $tab) {
             LibraryView().tabItem { Label("Библиотека", systemImage: "books.vertical") }.tag(AppTab.library)
             SearchView().tabItem { Label("Поиск", systemImage: "magnifyingglass") }.tag(AppTab.search)
+            AnimeLibBrowserView().tabItem { Label("Смотреть", systemImage: "play.rectangle") }.tag(AppTab.watch)
             FoldersView().tabItem { Label("Папки", systemImage: "folder") }.tag(AppTab.folders)
         }
         .tint(Color(red: 0.72, green: 0.48, blue: 1.0))
+    }
+}
+
+
+// Открывает сам AnimeLib внутри приложения. Воспроизведение, дорожки и субтитры
+// предоставляет сайт; AniWave не извлекает и не копирует видеопотоки.
+private struct AnimeLibBrowserView: View {
+    @State private var canGoBack = false
+    @State private var canGoForward = false
+    @State private var isLoading = true
+    @State private var reloadID = UUID()
+    @State private var webView: WKWebView?
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                ZStack {
+                    AnimeLibWebView(
+                        webView: $webView,
+                        canGoBack: $canGoBack,
+                        canGoForward: $canGoForward,
+                        isLoading: $isLoading
+                    )
+                    if isLoading {
+                        ProgressView("Загрузка AnimeLib…")
+                            .padding(14)
+                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                }
+                HStack(spacing: 0) {
+                    Button { webView?.goBack() } label: {
+                        Image(systemName: "chevron.left").frame(maxWidth: .infinity)
+                    }.disabled(!canGoBack)
+                    Button { webView?.goForward() } label: {
+                        Image(systemName: "chevron.right").frame(maxWidth: .infinity)
+                    }.disabled(!canGoForward)
+                    Button { webView?.reload() } label: {
+                        Image(systemName: "arrow.clockwise").frame(maxWidth: .infinity)
+                    }
+                    Button {
+                        webView?.load(URLRequest(url: URL(string: "https://v5.animelib.org/")!))
+                    } label: {
+                        Image(systemName: "house").frame(maxWidth: .infinity)
+                    }
+                }
+                .font(.title3)
+                .buttonStyle(.plain)
+                .padding(.vertical, 12)
+                .background(Color.black)
+            }
+            .background(Color.black.ignoresSafeArea())
+            .navigationTitle("AnimeLib")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+private struct AnimeLibWebView: UIViewRepresentable {
+    @Binding var webView: WKWebView?
+    @Binding var canGoBack: Bool
+    @Binding var canGoForward: Bool
+    @Binding var isLoading: Bool
+
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.allowsInlineMediaPlayback = true
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        view.isOpaque = false
+        view.backgroundColor = .black
+        view.scrollView.backgroundColor = .black
+        view.navigationDelegate = context.coordinator
+        view.allowsBackForwardNavigationGestures = true
+        self.webView = view
+        view.load(URLRequest(url: URL(string: "https://v5.animelib.org/")!))
+        return view
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) { }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        private let parent: AnimeLibWebView
+        init(_ parent: AnimeLibWebView) { self.parent = parent }
+
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            DispatchQueue.main.async { self.parent.isLoading = true; self.updateNavigation(webView) }
+        }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            DispatchQueue.main.async { self.parent.isLoading = false; self.updateNavigation(webView) }
+        }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            DispatchQueue.main.async { self.parent.isLoading = false; self.updateNavigation(webView) }
+        }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            DispatchQueue.main.async { self.parent.isLoading = false; self.updateNavigation(webView) }
+        }
+        private func updateNavigation(_ view: WKWebView) {
+            parent.canGoBack = view.canGoBack
+            parent.canGoForward = view.canGoForward
+        }
     }
 }
 
