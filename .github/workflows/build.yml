@@ -1,0 +1,40 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Скачать код
+        uses: actions/checkout@v4
+
+      - name: Установить XcodeGen
+        run: brew install xcodegen
+
+      - name: Сгенерировать Xcode-проект
+        run: xcodegen generate
+
+      - name: Собрать приложение (без подписи)
+        run: |
+          xcodebuild -project MyiOSApp.xcodeproj \
+            -scheme MyiOSApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Упаковать в .ipa
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/MyiOSApp.app Payload/
+          zip -r MyiOSApp.ipa Payload
+
+      - name: Загрузить готовый .ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyiOSApp-IPA
+          path: MyiOSApp.ipa
