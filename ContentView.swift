@@ -16,6 +16,31 @@ struct ContentView: View {
     }
 }
 
+private struct EmptyStateView: View {
+    let title: String
+    let systemImage: String
+    let message: String?
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: systemImage)
+                .font(.system(size: 38))
+                .foregroundStyle(.secondary)
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(.primary)
+            if let message {
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(24)
+    }
+}
+
 struct LibraryView: View {
     @EnvironmentObject private var store: LibraryStore
     @State private var selected: AnimeItem?
@@ -37,8 +62,7 @@ struct LibraryView: View {
                     ForEach(["Все", "Смотрю", "Не начато", "Завершено"], id: \.self) { Text($0) }
                 }.pickerStyle(.segmented).padding(.horizontal)
                 if filtered.isEmpty {
-                    ContentUnavailableView("Пока пусто", systemImage: "books.vertical",
-                                           description: Text("Найди аниме во вкладке «Поиск» и добавь его в библиотеку."))
+                    EmptyStateView(title: "Пока пусто", systemImage: "books.vertical", message: "Найди аниме во вкладке «Поиск» и добавь его в библиотеку.")
                 } else {
                     List {
                         ForEach(filtered) { item in
@@ -51,7 +75,7 @@ struct LibraryView: View {
             }
             .background(Color.black.ignoresSafeArea())
             .navigationTitle("AniWave")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Text("\(store.anime.count) тайтлов").font(.caption).foregroundStyle(.secondary) } }
+            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Text("\(store.anime.count) тайтлов").font(.caption).foregroundStyle(.secondary) } }
             .sheet(item: $selected) { item in AnimeDetailView(itemID: item.id) }
         }
     }
@@ -91,8 +115,8 @@ struct SearchView: View {
                     if !query.isEmpty { Button { query = ""; results = [] } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) } }
                 }.padding(13).background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 13)).padding(.horizontal)
                 if loading { ProgressView("Ищем в AnimeLib…").padding(.top, 30) }
-                else if let error { ContentUnavailableView("Не удалось выполнить поиск", systemImage: "wifi.exclamationmark", description: Text(error)) }
-                else if results.isEmpty { ContentUnavailableView("Найди аниме", systemImage: "magnifyingglass", description: Text("Поиск идёт по публичному каталогу AnimeLib. Авторизация пока не нужна.")) }
+                else if let error { EmptyStateView(title: "Не удалось выполнить поиск", systemImage: "wifi.exclamationmark", message: error) }
+                else if results.isEmpty { EmptyStateView(title: "Найди аниме", systemImage: "magnifyingglass", message: "Поиск идёт по публичному каталогу AnimeLib. Авторизация пока не нужна.") }
                 else {
                     List(results) { result in
                         HStack(spacing: 12) {
@@ -179,8 +203,8 @@ struct AnimeDetailView: View {
                     }
                 }
                 .navigationTitle(item.title).navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Готово") { dismiss() } } }
-            } else { ContentUnavailableView("Аниме не найдено", systemImage: "questionmark") }
+                .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Готово") { dismiss() } } }
+            } else { EmptyStateView(title: "Аниме не найдено", systemImage: "questionmark", message: nil) }
         }
     }
 }
@@ -189,6 +213,7 @@ struct FoldersView: View {
     @EnvironmentObject private var store: LibraryStore
     @State private var newFolder = ""
     @State private var selectedFolder: String?
+    @State private var isFolderNavigationActive = false
 
     var body: some View {
         NavigationStack {
@@ -201,7 +226,7 @@ struct FoldersView: View {
                 }
                 Section("Мои папки") {
                     ForEach(store.folders, id: \.self) { folder in
-                        Button { selectedFolder = folder } label: {
+                        Button { selectedFolder = folder; isFolderNavigationActive = true } label: {
                             HStack {
                                 Label(folder, systemImage: "folder")
                                 Spacer()
@@ -215,7 +240,9 @@ struct FoldersView: View {
             }
             .scrollContentBackground(.hidden).background(Color.black.ignoresSafeArea())
             .navigationTitle("Папки")
-            .navigationDestination(item: $selectedFolder) { folder in FolderContentsView(folder: folder) }
+            .navigationDestination(isPresented: $isFolderNavigationActive) {
+                if let folder = selectedFolder { FolderContentsView(folder: folder) }
+            }
         }
     }
 }
